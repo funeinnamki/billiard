@@ -46,6 +46,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline
     <span class="chip">이닝<b id="gInn">1</b></span>
     <span class="chip">경과<b id="gTime">0:00</b></span>
     <button class="tb" id="bUndo">↶ 되돌리기</button>
+    <button class="tb" id="bSnd">소리 켬</button>
     <button class="tb" id="bFull">전체화면</button>
     <button class="tb" id="bMenu">메뉴</button>
   </div>
@@ -434,7 +435,13 @@ function hit(){
   if(S.done)return;snap();const p=S.players[S.cur];
   if(p.finish)return win(S.cur);
   p.score++;p.run++;p.high=Math.max(p.high,p.run);
-  if(p.score>=p.target){if(S.fin)p.finish=true;else return win(S.cur)}
+  if(p.score>=p.target){if(S.fin){p.finish=true;say(p.score+'점, 마무리')}else return win(S.cur)}
+  else{
+    // 남은 점수 3·2·1점에 처음 닿을 때만 안내 (정정 후 다시 닿아도 반복 안 함)
+    const left=p.target-p.score;p.ann=p.ann||[];
+    if(left<=3&&!p.ann.includes(left)){p.ann.push(left);say(p.score+'점, '+left+'점 남았습니다')}
+    else say(p.score+'점');
+  }
   save();drawGame();buzz(15);
 }
 function miss(){
@@ -459,7 +466,7 @@ function win(i){
   const pq=ls.get('bb-pending',[]);pq.push(rec);ls.set('bb-pending',pq);flush();
   $('wBall').style.setProperty('--c',p.c);$('wName').textContent=p.name+' 승리!';
   $('wInfo').textContent=`${p.inn}이닝 · 에버리지 ${avg(p)} · 최고 연속 ${p.high}점`;
-  $('wStreak').innerHTML='';
+  $('wStreak').innerHTML='';say(p.name+' 승리');
   $('mWin').classList.remove('hide');drawGame();buzz([40,60,40]);
   // 2인 경기 + 둘 다 회원일 때만 같은 상대 연승 확인
   const opp=S.players.length===2&&S.players[1-i];
@@ -519,6 +526,19 @@ async function flush(){
 }
 const drawPend=()=>{const n=ls.get('bb-pending',[]).length;$('pend').classList.toggle('hide',!n);$('pend').textContent=`시트 전송 대기 ${n}건`};
 const buzz=v=>{try{navigator.vibrate&&navigator.vibrate(v)}catch(e){}};
+
+/* ---------- 음성 안내 (태블릿 TTS) ---------- */
+let sound=ls.get('bb-sound',true);
+const drawSnd=()=>{$('bSnd').textContent=sound?'소리 켬':'소리 끔';$('bSnd').style.opacity=sound?1:.5};
+function say(t){
+  if(!sound||!('speechSynthesis' in window))return;
+  try{const sp=speechSynthesis;sp.cancel();
+    const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=1.1;
+    const v=sp.getVoices().find(x=>/^ko/i.test(x.lang));if(v)u.voice=v;
+    sp.speak(u)}catch(e){}
+}
+$('bSnd').onclick=()=>{sound=!sound;ls.set('bb-sound',sound);drawSnd();if(sound)say('소리 켬')};
+drawSnd();
 
 $('bHit').onclick=hit;$('bMiss').onclick=miss;$('bMinus').onclick=minus;$('bUndo').onclick=back;
 $('wUndo').onclick=()=>{const k=S.rec;ls.set('bb-hist',ls.get('bb-hist',[]).filter(x=>x.k!==k));ls.set('bb-pending',ls.get('bb-pending',[]).filter(x=>x.k!==k));back();S.done=false;delete S.rec;save();drawGame()};
