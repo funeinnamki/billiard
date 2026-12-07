@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>우리집 당구 점수판</title>
+<title>당구 점수판</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0d2f5c">
 <link rel="icon" href="icon-192.png">
@@ -149,7 +149,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline
 </style>
 <section id="setup">
   <div class="head">
-    <div><h2>우리집 당구 점수판</h2></div>
+    <div><h2>당구 점수판</h2></div>
     <button id="bJoinTop">회원가입</button>
   </div>
   <div class="panel">
@@ -306,7 +306,7 @@ function slotHTML(i){
   }
   const tv=s.kind?(s[tk]||(tk==='t4'?100:10)):'';
   return `<div class="pl"><span class="ball" style="--c:${BALLS[i]}"></span><div>${mid}</div>
-    <div class="tg"><input class="inp" data-i="${i}" data-k="${tk}" type="number" inputmode="numeric" min="1" step="${cfg.type==='4'?10:1}" value="${tv}" ${s.kind?'':'disabled'} aria-label="선수 ${i+1} 목표"><span>${unit}</span></div></div>`;
+    <div class="tg"><input class="inp" data-i="${i}" data-k="${tk}" type="number" inputmode="numeric" min="${cfg.type==='4'?10:1}" step="${cfg.type==='4'?10:1}" value="${tv}" ${s.kind?'':'disabled'} aria-label="선수 ${i+1} 목표"><span>${unit}</span></div></div>`;
 }
 function drawSetup(){
   for(const b of $('segType').children)b.classList.toggle('on',b.dataset.v===cfg.type);
@@ -355,7 +355,7 @@ $('pls').addEventListener('input',e=>{
   const t=e.target,i=+t.dataset.i,k=t.dataset.k,s=cfg.slots[i];if(!k)return;
   if(k==='q'){t.value=digits(t.value).slice(0,4);s.q=t.value;s.found=null;s.msg='';if(s.q.length===4){t.blur();lookup(i)}}
   else if(k==='gname')s.name=t.value.trim();
-  else s[k]=Math.max(1,parseInt(t.value)||0);
+  else s[k]=Math.max(k==='t4'?10:1,parseInt(t.value)||0);
   saveCfg();
 });
 $('pls').addEventListener('click',e=>{
