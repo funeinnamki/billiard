@@ -201,12 +201,22 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline
 .fm .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #jErr{color:#ffb3bf;font-weight:700;margin:0 0 12px}
 #jErr:empty{display:none}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.modal .box{position:relative}
+.stk{color:var(--yellow)!important;font-weight:700;margin:-8px 0 16px!important}
+.up{background:rgba(243,198,35,.12);border:2px solid var(--yellow);border-radius:18px;padding:16px;margin:0 0 16px}
+.up b{display:block;font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:34px;color:var(--yellow);line-height:1.1}
+.up p{color:var(--ink)!important;margin:6px 0 8px!important}
+.upv{font-size:40px;line-height:1.1;margin-bottom:12px;white-space:nowrap}
+.upv small{font-family:"Noto Sans KR",sans-serif;font-size:16px;color:var(--mute);margin-left:6px}
+.up .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111c;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;z-index:20;transition:opacity .3s;pointer-events:none}
 </style>
-<div class="modal hide" id="mWin"><div class="box">
+<div class="modal hide" id="mWin"><canvas id="fx"></canvas><div class="box">
   <span class="ball" id="wBall"></span>
   <h3 id="wName"></h3>
   <p id="wInfo"></p>
+  <div id="wStreak"></div>
   <div class="btns">
     <button class="p" id="wAgain">같은 선수로 한 판 더</button>
     <button id="wUndo">↶ 잘못 눌렀어요 (되돌리기)</button>
@@ -262,6 +272,7 @@ const MOCK={
     ms.push(m);ls.set('bb-members',ms);return{id:m.id,name,last4:m.last4,t4:m.t4,t3:m.t3}},
   updateMember(id,f){const ms=ls.get('bb-members',[]),m=ms.find(x=>x.id===id);if(m){if(f.t4)m.t4=+f.t4;if(f.t3)m.t3=+f.t3;ls.set('bb-members',ms)}return true},
   saveGame(){return true},
+  recentOf(id,opp,type,limit){return ls.get('bb-hist',[]).filter(r=>r.type===type&&r.ps.length===2&&r.ps.some(p=>p.id===id)&&r.ps.some(p=>p.id===opp)).slice(0,limit||10).map(r=>({k:r.k,d:r.d,win:r.ps[r.w].id===id}))},
   gamesOf(ids){return ls.get('bb-hist',[]).map(r=>({k:r.k,type:r.type,w:r.ps[r.w].id,ids:r.ps.map(p=>p.id).filter(Boolean)}))}
 };
 const api=(fn,...a)=>MODE==='fetch'
@@ -448,7 +459,49 @@ function win(i){
   const pq=ls.get('bb-pending',[]);pq.push(rec);ls.set('bb-pending',pq);flush();
   $('wBall').style.setProperty('--c',p.c);$('wName').textContent=p.name+' 승리!';
   $('wInfo').textContent=`${p.inn}이닝 · 에버리지 ${avg(p)} · 최고 연속 ${p.high}점`;
+  $('wStreak').innerHTML='';
   $('mWin').classList.remove('hide');drawGame();buzz([40,60,40]);
+  // 2인 경기 + 둘 다 회원일 때만 같은 상대 연승 확인
+  const opp=S.players.length===2&&S.players[1-i];
+  if(p.id&&opp&&opp.id)checkStreak(p,opp,rec);
+}
+
+/* ---------- 같은 상대 2인 경기 연승 → 3연승마다 다마수 올리기 제안 ---------- */
+async function checkStreak(p,opp,rec){
+  let rs=[];try{rs=await api('recentOf',p.id,opp.id,rec.type,12)}catch(e){return}
+  if(!S||S.rec!==rec.k)return; // 그새 되돌리기 했으면 무시
+  const seen=new Set(rs.map(r=>r.k));
+  ls.get('bb-pending',[]).forEach(r=>{if(!seen.has(r.k)&&r.type===rec.type&&r.ps.length===2&&r.ps.some(q=>q.id===p.id)&&r.ps.some(q=>q.id===opp.id))rs.push({k:r.k,d:r.d,win:r.ps[r.w].id===p.id})});
+  rs.sort((a,b)=>b.d-a.d);
+  let n=0;for(const r of rs){if(!r.win)break;n++}
+  if(n<2)return;
+  if(n%3){$('wStreak').innerHTML=`<p class="stk">${esc(opp.name)} 님 상대로 ${n}연승 중</p>`;return}
+  const four=rec.type==='4',cur=p.raw,nx=cur+(four?10:1),unit=four?'다마':'점';
+  fireworks();buzz([60,40,60,40,120]);
+  $('wStreak').innerHTML=`<div class="up"><b>${esc(opp.name)} 님 상대로 ${n}연승!</b><p>${esc(p.name)} 님 ${four?'다마수':'3쿠션 점수'}를 올릴까요?</p>
+    <div class="upv num">${cur} → ${nx}<small>${unit}</small></div>
+    <div class="two"><button class="p" id="upYes">올리기</button><button id="upNo">그대로</button></div></div>`;
+  $('upNo').onclick=()=>{$('wStreak').innerHTML=`<p class="stk">${n}연승 — ${cur}${unit} 그대로</p>`};
+  $('upYes').onclick=async()=>{
+    $('upYes').disabled=$('upNo').disabled=true;$('upYes').textContent='저장 중…';
+    try{
+      await api('updateMember',p.id,four?{t4:nx}:{t3:nx});
+      cfg.slots.forEach(s=>{if(s.kind==='member'&&s.id===p.id){if(four)s.t4=s.o4=nx;else s.t3=s.o3=nx}});saveCfg();
+      $('wStreak').innerHTML=`<p class="stk">${esc(p.name)} 님 ${nx}${unit}로 올렸어요</p>`;
+    }catch(e){$('upYes').disabled=$('upNo').disabled=false;$('upYes').textContent='다시 시도';toast(e.message)}
+  };
+}
+function fireworks(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const c=$('fx'),x=c.getContext('2d'),r=devicePixelRatio||1,W=c.width=innerWidth*r,H=c.height=innerHeight*r;
+  const cols=['#f4efe2','#f3c623','#e0304a','#8fd3ff'];let ps=[],nb=0;const t0=performance.now();
+  const burst=()=>{const cx=W*(.12+Math.random()*.76),cy=H*(.12+Math.random()*.4),col=cols[Math.random()*4|0];
+    for(let i=0;i<80;i++){const a=Math.random()*Math.PI*2,v=(2+Math.random()*5)*r;ps.push({x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,col})}};
+  const step=now=>{const t=now-t0;if(t>nb*380&&nb<9){burst();nb++}
+    x.clearRect(0,0,W,H);ps=ps.filter(q=>q.l>0);
+    for(const q of ps){q.x+=q.vx;q.y+=q.vy;q.vy+=.07*r;q.vx*=.985;q.l-=.011;x.globalAlpha=Math.max(0,q.l);x.fillStyle=q.col;x.beginPath();x.arc(q.x,q.y,2.8*r,0,7);x.fill()}
+    if(t<5000&&!$('mWin').classList.contains('hide'))requestAnimationFrame(step);else x.clearRect(0,0,W,H)};
+  requestAnimationFrame(step);
 }
 let flushing=false;
 async function flush(){
